@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle, ArrowRight, Inbox } from "lucide-react";
+import { AlertTriangle, ArrowRight, Edit3, Inbox } from "lucide-react";
 import { formatCell, getRowId, type SectionResult } from "@/lib/admin-data";
 import { SectionIcon } from "@/components/section-icons";
 
@@ -72,6 +72,7 @@ export function SectionTable({
                 {section.fields.map((field) => (
                   <th key={field}>{humanise(field)}</th>
                 ))}
+                {section.key === "kanji" && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
@@ -87,6 +88,13 @@ export function SectionTable({
                       {formatCell(row[field])}
                     </td>
                   ))}
+                  {section.key === "kanji" && (
+                    <td data-label="Actions">
+                      <Link className="table-action" href={`/kanji/${getRowId(row, index)}`}>
+                        <Edit3 size={15} aria-hidden="true" /> Edit
+                      </Link>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

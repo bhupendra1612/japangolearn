@@ -1,16 +1,23 @@
-import { SectionTable } from "@/components/section-table";
-import { getSectionResult } from "@/lib/admin-data";
-import { getAdminSection } from "@/lib/admin-sections";
+import { KanjiList } from "@/components/kanji-list";
 import { requireAdmin } from "@/lib/auth";
-import { notFound } from "next/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default async function KanjiPage() {
+export default async function KanjiPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; level?: string; page?: string }>;
+}) {
   const { supabase } = await requireAdmin();
-  const section = getAdminSection("kanji");
-  if (!section) notFound();
-  const result = await getSectionResult(supabase, section, 100);
+  const params = await searchParams;
+  const parsedPage = Number(params.page ?? 1);
 
-  return <SectionTable result={result} />;
+  return (
+    <KanjiList
+      supabase={supabase}
+      q={params.q ?? ""}
+      level={params.level ?? ""}
+      page={Number.isInteger(parsedPage) ? parsedPage : 1}
+    />
+  );
 }

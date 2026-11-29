@@ -15,8 +15,17 @@ export default async function EditKanjiPage({
   if (!Number.isSafeInteger(id) || id < 1) notFound();
 
   const { supabase } = await requireAdmin();
-  const { data, error } = await supabase.from("kanji").select("*").eq("id", id).maybeSingle();
+  const [{ data, error }, { data: kanjiOptions }] = await Promise.all([
+    supabase.from("kanji").select("*").eq("id", id).maybeSingle(),
+    supabase.from("kanji").select("id, character").order("order_index").order("id"),
+  ]);
   if (error || !data) notFound();
 
-  return <KanjiEditor initial={formFromRow(data as Record<string, unknown>)} existingId={id} />;
+  return (
+    <KanjiEditor
+      initial={formFromRow(data as Record<string, unknown>)}
+      existingId={id}
+      kanjiOptions={kanjiOptions ?? []}
+    />
+  );
 }

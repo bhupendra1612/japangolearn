@@ -9,6 +9,28 @@ import { prepareKanji } from "./kanji-study";
 export type KanjiLoad = { data: Kanji[]; savedAt: number; refreshing: boolean; error: boolean };
 let memory: KanjiLoad | undefined;
 export const rememberedKanji = () => memory;
+
+export async function loadKanjiCharacter(character: string): Promise<Kanji | null> {
+  const known = memory?.data.find((item) => item.character === character);
+  if (known) return known;
+  const { data, error } = await supabase
+    .from("kanji")
+    .select("*")
+    .eq("character", character)
+    .maybeSingle();
+  if (error) throw error;
+  const [item] = prepareKanji(data ? [data] : []);
+  return item ?? null;
+}
+
+export async function loadKanjiId(id: number): Promise<Kanji | null> {
+  const known = memory?.data.find((item) => item.id === id);
+  if (known) return known;
+  const { data, error } = await supabase.from("kanji").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  const [item] = prepareKanji(data ? [data] : []);
+  return item ?? null;
+}
 const key = `kanji-library-v1:${CONTENT_JLPT_LEVEL}`;
 
 export async function loadKanji(publish: (value: KanjiLoad) => void, signal: AbortSignal) {

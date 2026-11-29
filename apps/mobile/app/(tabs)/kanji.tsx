@@ -17,7 +17,13 @@ import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import type { Kanji } from "@japangolearn/database";
 import { useAuth } from "@/lib/auth";
-import { loadKanji, rememberedKanji, type KanjiLoad } from "@/lib/kanji-loader";
+import {
+  loadKanji,
+  loadKanjiCharacter,
+  loadKanjiId,
+  rememberedKanji,
+  type KanjiLoad,
+} from "@/lib/kanji-loader";
 import {
   buildKanjiReview,
   filterKanji,
@@ -56,6 +62,7 @@ function KanjiLibrary({ owner }: { owner: string }) {
   const [collection, setCollection] = useState<KanjiCollection>("all");
   const [sort, setSort] = useState<KanjiSort>("course");
   const [selected, setSelected] = useState<Kanji | null>(null);
+  const [selectionTrail, setSelectionTrail] = useState<Kanji[]>([]);
   const [review, setReview] = useState<Kanji[] | null>(null);
   const { notebook, ready, saveError, update, toggleSaved, setFamiliar } = useKanjiNotebook(owner);
   const [day] = useState(() => {
@@ -92,6 +99,7 @@ function KanjiLibrary({ owner }: { owner: string }) {
     useCallback(
       () => () => {
         setSelected(null);
+        setSelectionTrail([]);
         setReview(null);
       },
       []
@@ -124,6 +132,72 @@ function KanjiLibrary({ owner }: { owner: string }) {
     setQuery("");
     setTag(null);
     setCollection("all");
+  };
+  const selectKanji = useCallback(
+    (next: Kanji) => {
+      setSelected((current) => {
+        if (current && current.id !== next.id) {
+          setSelectionTrail((trail) => [...trail, current]);
+        }
+        return next;
+      });
+    },
+    []
+  );
+  const openCharacter = useCallback(
+    async (character: string) => {
+      const existing = content.data.find((item) => item.character === character);
+      if (existing) {
+        selectKanji(existing);
+        return true;
+      }
+      try {
+        const loaded = await loadKanjiCharacter(character);
+        if (!loaded) return false;
+        setContent((current) =>
+          current.data.some((item) => item.id === loaded.id)
+            ? current
+            : { ...current, data: [...current.data, loaded] }
+        );
+        selectKanji(loaded);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [content.data, selectKanji]
+  );
+  const openKanjiId = useCallback(
+    async (id: number) => {
+      const existing = content.data.find((item) => item.id === id);
+      if (existing) {
+        selectKanji(existing);
+        return true;
+      }
+      try {
+        const loaded = await loadKanjiId(id);
+        if (!loaded) return false;
+        setContent((current) =>
+          current.data.some((item) => item.id === loaded.id)
+            ? current
+            : { ...current, data: [...current.data, loaded] }
+        );
+        selectKanji(loaded);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [content.data, selectKanji]
+  );
+  const closeKanji = () => {
+    if (!selectionTrail.length) {
+      setSelected(null);
+      return;
+    }
+    const previous = selectionTrail[selectionTrail.length - 1];
+    setSelectionTrail((trail) => trail.slice(0, -1));
+    setSelected(previous);
   };
   const collections: {
     id: KanjiCollection;
@@ -564,8 +638,11 @@ function KanjiLibrary({ owner }: { owner: string }) {
           showHindi={notebook.showHindi}
           onSave={() => toggleSaved(selected.id)}
           onFamiliar={() => setFamiliar(selected.id, !notebook.familiar.includes(selected.id))}
-          onSelect={setSelected}
-          onClose={() => setSelected(null)}
+          onSelect={selectKanji}
+          onOpenCharacter={openCharacter}
+          onOpenKanjiId={openKanjiId}
+          canGoBack={selectionTrail.length > 0}
+          onClose={closeKanji}
         />
       )}
       {review && (

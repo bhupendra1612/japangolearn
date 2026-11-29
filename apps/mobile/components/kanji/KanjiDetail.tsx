@@ -6,6 +6,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Speech from "expo-speech";
 import type { Kanji } from "@japangolearn/database";
+import { isKanjiCharacter } from "@japangolearn/core";
 import { createVocabularySpeechPlayer, type VocabularyPlayback } from "@/lib/vocabulary-speech";
 import { kanjiPronunciation } from "@/lib/kanji-study";
 import { useAuth } from "@/lib/auth";
@@ -25,8 +26,25 @@ export function KanjiDetail(props: {
   onFamiliar: () => void;
   onClose: () => void;
   onSelect: (item: Kanji) => void;
+  onOpenCharacter: (character: string) => Promise<boolean>;
+  onOpenKanjiId: (id: number) => Promise<boolean>;
+  canGoBack?: boolean;
 }) {
-  const { item, all, saved, familiar, ready, showHindi, onSave, onFamiliar, onClose, onSelect } =
+  const {
+    item,
+    all,
+    saved,
+    familiar,
+    ready,
+    showHindi,
+    onSave,
+    onFamiliar,
+    onClose,
+    onSelect,
+    onOpenCharacter,
+    onOpenKanjiId,
+    canGoBack = false,
+  } =
     props;
   const insets = useSafeAreaInsets();
   const { session } = useAuth();
@@ -34,6 +52,8 @@ export function KanjiDetail(props: {
   const [replay, setReplay] = useState(0);
   const [addList, setAddList] = useState(false);
   const [authPrompt, setAuthPrompt] = useState(false);
+  const [pendingCharacter, setPendingCharacter] = useState<string | null>(null);
+  const [missingCharacter, setMissingCharacter] = useState<string | null>(null);
   const [playback, setPlayback] = useState<VocabularyPlayback>({
     wordId: null,
     mode: null,
@@ -51,6 +71,47 @@ export function KanjiDetail(props: {
     player.stop();
     onSelect(next);
   };
+  const openCharacter = async (character: string) => {
+    if (!isKanjiCharacter(character) || pendingCharacter) return;
+    setPendingCharacter(character);
+    setMissingCharacter(null);
+    try {
+      const opened = await onOpenCharacter(character);
+      if (!opened) setMissingCharacter(character);
+    } finally {
+      setPendingCharacter(null);
+    }
+  };
+  const openLinkedId = async (id: number) => {
+    if (pendingCharacter) return;
+    setPendingCharacter(`Kanji #${id}`);
+    setMissingCharacter(null);
+    try {
+      const opened = await onOpenKanjiId(id);
+      if (!opened) setMissingCharacter(`Kanji #${id}`);
+    } finally {
+      setPendingCharacter(null);
+    }
+  };
+  const linkedText = (value: string, style: object, label: string) => (
+    <Text style={style} accessibilityLabel={label}>
+      {Array.from(value).map((character, index) =>
+        isKanjiCharacter(character) ? (
+          <Text
+            key={`${character}-${index}`}
+            onPress={() => void openCharacter(character)}
+            accessibilityRole="button"
+            accessibilityLabel={`Open Kanji ${character}`}
+            style={s.kanjiLink}
+          >
+            {character}
+          </Text>
+        ) : (
+          character
+        )
+      )}
+    </Text>
+  );
   const index = all.findIndex((k) => k.id === item.id);
   const theme = topicStyle(item.tags[0]);
 
@@ -107,7 +168,11 @@ export function KanjiDetail(props: {
         accessibilityViewIsModal
       >
         <View style={s.top}>
-          <IconButton name="arrow-back" label="Close kanji details" onPress={close} />
+            <IconButton
+              name="arrow-back"
+              label={canGoBack ? "Back to previous kanji" : "Close kanji details"}
+              onPress={close}
+            />
           <View style={{ flex: 1 }}>
             <Text style={u.eyebrow}>KANJI EXPLORER</Text>
             <Text style={s.topTitle}>
@@ -123,6 +188,13 @@ export function KanjiDetail(props: {
             onPress={onSave}
           />
         </View>
+        {(pendingCharacter || missingCharacter) && (
+          <Text style={s.linkStatus} accessibilityRole="alert">
+            {pendingCharacter
+              ? `Opening ${pendingCharacter}…`
+              : `${missingCharacter} is not in the Kanji library yet.`}
+          </Text>
+        )}
         <ScrollView contentContainerStyle={s.content} showsVerticalScrollIndicator={false}>
           <LinearGradient colors={["#2F2852", "#1B2037"]} style={s.hero}>
             <View style={u.between}>
@@ -313,7 +385,7 @@ export function KanjiDetail(props: {
               {item.vocabulary.map((word, i) => (
                 <View key={`${word.word}:${i}`} style={u.panel}>
                   <View style={u.between}>
-                    <Text style={[s.kana, { flex: 1 }]}>{word.word}</Text>
+                    {linkedText(word.word, [s.kana, { flex: 1 }], `Word ${word.word}`)}
                     <IconButton
                       name="volume-high"
                       label={`Listen to ${word.word}`}
@@ -330,6 +402,24 @@ export function KanjiDetail(props: {
                   {showHindi && !!word.hindi && (
                     <Text style={[u.muted, { color: K.amber }]}>{word.hindi}</Text>
                   )}
+                  {!!word.kanji_ids?.length && (
+                    <View style={s.linkedRow}>
+                      <Text style={s.tiny}>Linked Kanji</Text>
+                      {word.kanji_ids.map((id) => {
+                        const linked = all.find((entry) => entry.id === id);
+                        return (
+                          <TouchableOpacity
+                            key={id}
+                            onPress={() => (linked ? select(linked) : void openLinkedId(id))}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open linked Kanji ${linked?.character ?? id}`}
+                          >
+                            <Text style={s.kanjiLink}>{linked?.character ?? `#${id}`}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
               ))}
             </>
@@ -342,7 +432,7 @@ export function KanjiDetail(props: {
               {item.example_sentences.map((example, i) => (
                 <View key={i} style={u.panel}>
                   <View style={u.between}>
-                    <Text style={[s.kana, { flex: 1, fontSize: 21 }]}>{example.jp}</Text>
+                    {linkedText(example.jp, [s.kana, { flex: 1, fontSize: 21 }], `Example ${i + 1}`)}
                     <IconButton
                       name="volume-high"
                       label={`Listen to example ${i + 1}`}
@@ -358,6 +448,24 @@ export function KanjiDetail(props: {
                   )}
                   {showHindi && !!example.hindi && (
                     <Text style={[u.muted, { color: K.amber }]}>{example.hindi}</Text>
+                  )}
+                  {!!example.kanji_ids?.length && (
+                    <View style={s.linkedRow}>
+                      <Text style={s.tiny}>Linked Kanji</Text>
+                      {example.kanji_ids.map((id) => {
+                        const linked = all.find((entry) => entry.id === id);
+                        return (
+                          <TouchableOpacity
+                            key={id}
+                            onPress={() => (linked ? select(linked) : void openLinkedId(id))}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Open linked Kanji ${linked?.character ?? id}`}
+                          >
+                            <Text style={s.kanjiLink}>{linked?.character ?? `#${id}`}</Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
                   )}
                 </View>
               ))}
@@ -438,6 +546,7 @@ const s = StyleSheet.create({
     paddingVertical: 8,
   },
   topTitle: { color: K.muted, fontSize: 12, marginTop: 4 },
+  linkStatus: { color: K.amber, textAlign: "center", paddingHorizontal: 20, paddingBottom: 4 },
   content: {
     padding: 20,
     gap: 16,
@@ -484,6 +593,8 @@ const s = StyleSheet.create({
   activeTab: { backgroundColor: "#36304F" },
   tabText: { color: K.muted, fontSize: 12, fontWeight: "700" },
   kana: { color: K.text, fontSize: 24, lineHeight: 34, fontWeight: "600" },
+  kanjiLink: { color: K.purple, textDecorationLine: "underline", fontWeight: "800" },
+  linkedRow: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   wrap: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
   related: {
     backgroundColor: K.bg,

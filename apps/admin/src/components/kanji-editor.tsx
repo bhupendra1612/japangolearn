@@ -15,11 +15,15 @@ import {
   type KanjiReadingForm,
   type KanjiWordForm,
 } from "@/lib/kanji-form";
+import { extractKanjiCharacters } from "@japangolearn/core";
 
 type Props = {
   initial: KanjiFormState;
   existingId: number | null;
+  kanjiOptions: KanjiOption[];
 };
+
+export type KanjiOption = { id: number; character: string };
 
 function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
   return (
@@ -94,14 +98,99 @@ function ReadingRows({
   );
 }
 
+function KanjiLinkPicker({
+  value,
+  options,
+  onChange,
+}: {
+  value: number[];
+  options: KanjiOption[];
+  onChange: (value: number[]) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const selected = new Set(value);
+  const matches = options
+    .filter((option) => !selected.has(option.id))
+    .filter((option) => !query.trim() || option.character.includes(query.trim()))
+    .slice(0, 12);
+
+  return (
+    <div className="kanji-link-picker">
+      <span className="editor-field-label">Additional linked Kanji</span>
+      <div className="kanji-link-chips">
+        {value.map((id) => {
+          const option = options.find((entry) => entry.id === id);
+          if (!option) return null;
+          return (
+            <button
+              className="kanji-link-chip"
+              type="button"
+              key={id}
+              onClick={() => onChange(value.filter((entry) => entry !== id))}
+              title="Remove link"
+            >
+              {option.character} ×
+            </button>
+          );
+        })}
+      </div>
+      <input
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Search a Kanji to link"
+      />
+      {!!query.trim() && (
+        <div className="kanji-link-results">
+          {matches.map((option) => (
+            <button
+              type="button"
+              key={option.id}
+              onClick={() => {
+                onChange([...value, option.id]);
+                setQuery("");
+              }}
+            >
+              <strong>{option.character}</strong> <span>Kanji #{option.id}</span>
+            </button>
+          ))}
+          {!matches.length && <small>No matching Kanji found.</small>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DetectedKanji({ text, options }: { text: string; options: KanjiOption[] }) {
+  const characters = extractKanjiCharacters(text);
+  if (!characters.length) return null;
+  return (
+    <div className="detected-kanji">
+      <span>Detected Kanji</span>
+      <div className="detected-kanji-chips">
+        {characters.map((character) => (
+          <span
+            className={options.some((option) => option.character === character) ? "detected-chip" : "detected-chip missing"}
+            key={character}
+            title={options.some((option) => option.character === character) ? "Kanji exists" : "Add this Kanji to connect it"}
+          >
+            {character}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function WordRows({
   rows,
+  options,
   onChange,
   onAdd,
   onRemove,
 }: {
   rows: KanjiWordForm[];
-  onChange: (index: number, key: keyof KanjiWordForm, value: string) => void;
+  options: KanjiOption[];
+  onChange: (index: number, key: keyof KanjiWordForm, value: string | number[]) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
 }) {
@@ -147,6 +236,12 @@ function WordRows({
                 <input value={row.english} onChange={(event) => onChange(index, "english", event.target.value)} placeholder="Japan" />
               </Field>
             </div>
+            <DetectedKanji text={row.word} options={options} />
+            <KanjiLinkPicker
+              value={row.kanji_ids ?? []}
+              options={options}
+              onChange={(value) => onChange(index, "kanji_ids", value)}
+            />
           </div>
         ))}
       </div>
@@ -156,12 +251,14 @@ function WordRows({
 
 function ExampleRows({
   rows,
+  options,
   onChange,
   onAdd,
   onRemove,
 }: {
   rows: KanjiExampleForm[];
-  onChange: (index: number, key: keyof KanjiExampleForm, value: string) => void;
+  options: KanjiOption[];
+  onChange: (index: number, key: keyof KanjiExampleForm, value: string | number[]) => void;
   onAdd: () => void;
   onRemove: (index: number) => void;
 }) {
@@ -207,6 +304,12 @@ function ExampleRows({
                 <textarea rows={2} value={row.english} onChange={(event) => onChange(index, "english", event.target.value)} placeholder="The weather is good today." />
               </Field>
             </div>
+            <DetectedKanji text={row.jp} options={options} />
+            <KanjiLinkPicker
+              value={row.kanji_ids ?? []}
+              options={options}
+              onChange={(value) => onChange(index, "kanji_ids", value)}
+            />
           </div>
         ))}
       </div>
@@ -214,7 +317,7 @@ function ExampleRows({
   );
 }
 
-export function KanjiEditor({ initial, existingId }: Props) {
+export function KanjiEditor({ initial, existingId, kanjiOptions }: Props) {
   const router = useRouter();
   const [form, setForm] = useState(initial);
   const [error, setError] = useState<string | null>(null);
@@ -232,7 +335,7 @@ export function KanjiEditor({ initial, existingId }: Props) {
       ),
     }));
 
-  const updateWord = (index: number, key: keyof KanjiWordForm, value: string) =>
+  const updateWord = (index: number, key: keyof KanjiWordForm, value: string | number[]) =>
     setForm((current) => ({
       ...current,
       vocabulary: current.vocabulary.map((entry, entryIndex) =>
@@ -240,7 +343,7 @@ export function KanjiEditor({ initial, existingId }: Props) {
       ),
     }));
 
-  const updateExample = (index: number, key: keyof KanjiExampleForm, value: string) =>
+  const updateExample = (index: number, key: keyof KanjiExampleForm, value: string | number[]) =>
     setForm((current) => ({
       ...current,
       example_sentences: current.example_sentences.map((entry, entryIndex) =>
@@ -376,6 +479,7 @@ export function KanjiEditor({ initial, existingId }: Props) {
 
       <WordRows
         rows={form.vocabulary}
+        options={kanjiOptions}
         onChange={updateWord}
         onAdd={() => setForm((current) => ({ ...current, vocabulary: [...current.vocabulary, emptyWord()] }))}
         onRemove={(index) => setForm((current) => ({ ...current, vocabulary: current.vocabulary.filter((_, i) => i !== index) }))}
@@ -383,6 +487,7 @@ export function KanjiEditor({ initial, existingId }: Props) {
 
       <ExampleRows
         rows={form.example_sentences}
+        options={kanjiOptions}
         onChange={updateExample}
         onAdd={() => setForm((current) => ({ ...current, example_sentences: [...current.example_sentences, emptyExample()] }))}
         onRemove={(index) => setForm((current) => ({ ...current, example_sentences: current.example_sentences.filter((_, i) => i !== index) }))}

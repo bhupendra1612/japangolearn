@@ -1,4 +1,5 @@
 import type { Kanji } from "@japangolearn/database";
+import { isKanjiCharacter } from "@japangolearn/core";
 
 export type KanjiCollection = "all" | "saved" | "new" | "familiar";
 export type KanjiSort = "course" | "strokes" | "meaning";
@@ -23,6 +24,10 @@ const strings = (value: unknown): string[] =>
     ? value
         .filter((entry): entry is string => typeof entry === "string" && !!entry.trim())
         .map((entry) => entry.trim())
+    : [];
+const ids = (value: unknown): number[] =>
+  Array.isArray(value)
+    ? [...new Set(value.filter((entry): entry is number => Number.isInteger(entry) && entry > 0))]
     : [];
 const records = (value: unknown) => (Array.isArray(value) ? value.map(record) : []);
 
@@ -57,24 +62,32 @@ export function prepareKanji(value: unknown): Kanji[] {
         kunyomi: readings(row.kunyomi),
         onyomi: readings(row.onyomi),
         vocabulary: records(row.vocabulary)
-          .map((v) => ({
-            word: text(v.word),
-            hiragana: text(v.hiragana),
-            romaji: text(v.romaji),
-            hindi_pronunciation: text(v.hindi_pronunciation),
-            hindi: text(v.hindi),
-            english: text(v.english),
-          }))
+          .map((v) => {
+            const linkedIds = ids(v.kanji_ids);
+            return {
+              word: text(v.word),
+              hiragana: text(v.hiragana),
+              romaji: text(v.romaji),
+              hindi_pronunciation: text(v.hindi_pronunciation),
+              hindi: text(v.hindi),
+              english: text(v.english),
+              ...(linkedIds.length ? { kanji_ids: linkedIds } : {}),
+            };
+          })
           .filter((v) => v.word || v.hiragana),
         example_sentences: records(row.example_sentences)
-          .map((e) => ({
-            jp: text(e.jp),
-            hiragana: text(e.hiragana),
-            romaji: text(e.romaji),
-            hindi_pronunciation: text(e.hindi_pronunciation),
-            hindi: text(e.hindi),
-            english: text(e.english),
-          }))
+          .map((e) => {
+            const linkedIds = ids(e.kanji_ids);
+            return {
+              jp: text(e.jp),
+              hiragana: text(e.hiragana),
+              romaji: text(e.romaji),
+              hindi_pronunciation: text(e.hindi_pronunciation),
+              hindi: text(e.hindi),
+              english: text(e.english),
+              ...(linkedIds.length ? { kanji_ids: linkedIds } : {}),
+            };
+          })
           .filter((e) => e.jp),
         related_kanji: strings(row.related_kanji),
         confusable_kanji: strings(row.confusable_kanji),
@@ -83,6 +96,8 @@ export function prepareKanji(value: unknown): Kanji[] {
     ];
   });
 }
+
+export { isKanjiCharacter };
 
 export function parseKanjiNotebook(value: unknown): KanjiNotebook {
   const row = record(value);

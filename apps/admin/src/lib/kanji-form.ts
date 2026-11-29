@@ -13,6 +13,7 @@ export type KanjiWordForm = {
   hindi_pronunciation: string;
   hindi: string;
   english: string;
+  kanji_ids?: number[];
 };
 
 export type KanjiExampleForm = {
@@ -22,6 +23,7 @@ export type KanjiExampleForm = {
   hindi_pronunciation: string;
   hindi: string;
   english: string;
+  kanji_ids?: number[];
 };
 
 export type KanjiFormState = {
@@ -82,6 +84,7 @@ export const emptyWord = (): KanjiWordForm => ({
   hindi_pronunciation: "",
   hindi: "",
   english: "",
+  kanji_ids: [],
 });
 export const emptyExample = (): KanjiExampleForm => ({
   jp: "",
@@ -90,6 +93,7 @@ export const emptyExample = (): KanjiExampleForm => ({
   hindi_pronunciation: "",
   hindi: "",
   english: "",
+  kanji_ids: [],
 });
 
 export const emptyKanjiForm = (): KanjiFormState => ({
@@ -143,6 +147,11 @@ export function formFromRow(row: Record<string, unknown>): KanjiFormState {
     hindi_pronunciation: recordText(entry, "hindi_pronunciation"),
     hindi: recordText(entry, "hindi"),
     english: recordText(entry, "english"),
+    kanji_ids: Array.isArray((entry as Record<string, unknown>).kanji_ids)
+      ? ((entry as Record<string, unknown>).kanji_ids as unknown[]).filter(
+          (id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0
+        )
+      : [],
   }));
   const examples = records(row.example_sentences).map((entry) => ({
     jp: recordText(entry, "jp"),
@@ -151,6 +160,11 @@ export function formFromRow(row: Record<string, unknown>): KanjiFormState {
     hindi_pronunciation: recordText(entry, "hindi_pronunciation"),
     hindi: recordText(entry, "hindi"),
     english: recordText(entry, "english"),
+    kanji_ids: Array.isArray((entry as Record<string, unknown>).kanji_ids)
+      ? ((entry as Record<string, unknown>).kanji_ids as unknown[]).filter(
+          (id): id is number => typeof id === "number" && Number.isInteger(id) && id > 0
+        )
+      : [],
   }));
 
   return {
@@ -193,24 +207,32 @@ export function toKanjiPayload(form: KanjiFormState): KanjiPayload {
       }))
       .filter((entry) => entry.reading);
   const vocabulary = form.vocabulary
-    .map((entry) => ({
-      word: entry.word.trim(),
-      hiragana: entry.hiragana.trim(),
-      romaji: entry.romaji.trim(),
-      hindi_pronunciation: entry.hindi_pronunciation.trim(),
-      hindi: entry.hindi.trim(),
-      english: entry.english.trim(),
-    }))
+    .map((entry) => {
+      const linkedIds = [...new Set((entry.kanji_ids ?? []).filter((id) => Number.isInteger(id) && id > 0))];
+      return {
+        word: entry.word.trim(),
+        hiragana: entry.hiragana.trim(),
+        romaji: entry.romaji.trim(),
+        hindi_pronunciation: entry.hindi_pronunciation.trim(),
+        hindi: entry.hindi.trim(),
+        english: entry.english.trim(),
+        ...(linkedIds.length ? { kanji_ids: linkedIds } : {}),
+      };
+    })
     .filter((entry) => entry.word || entry.hiragana);
   const examples = form.example_sentences
-    .map((entry) => ({
-      jp: entry.jp.trim(),
-      hiragana: entry.hiragana.trim(),
-      romaji: entry.romaji.trim(),
-      hindi_pronunciation: entry.hindi_pronunciation.trim(),
-      hindi: entry.hindi.trim(),
-      english: entry.english.trim(),
-    }))
+    .map((entry) => {
+      const linkedIds = [...new Set((entry.kanji_ids ?? []).filter((id) => Number.isInteger(id) && id > 0))];
+      return {
+        jp: entry.jp.trim(),
+        hiragana: entry.hiragana.trim(),
+        romaji: entry.romaji.trim(),
+        hindi_pronunciation: entry.hindi_pronunciation.trim(),
+        hindi: entry.hindi.trim(),
+        english: entry.english.trim(),
+        ...(linkedIds.length ? { kanji_ids: linkedIds } : {}),
+      };
+    })
     .filter((entry) => entry.jp);
 
   return {

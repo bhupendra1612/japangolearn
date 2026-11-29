@@ -127,6 +127,7 @@ export type KanjiVocabularyItem = {
   hindi_pronunciation: string;
   hindi: string;
   english: string;
+  kanji_ids?: number[];
 };
 
 export type KanjiExampleSentence = {
@@ -136,6 +137,7 @@ export type KanjiExampleSentence = {
   hindi_pronunciation: string;
   hindi: string;
   english: string;
+  kanji_ids?: number[];
 };
 
 export type Kanji = {
